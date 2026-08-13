@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>音読クイズゲーム</title>
+    <style>
+        body {
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            text-align: center;
+            background-color: #f5f7fa;
+            margin: 0;
+            padding: 10px;
+        }
+        h1 {
+            color: #333;
+            margin-bottom: 5px;
+            font-size: 22px;
+        }
+        .status-container {
+            font-size: 16px;
+            margin-bottom: 10px;
+            color: #555;
+        }
+        .stage-box {
+            width: 320px;
+            margin: 0 auto;
+        }
+        canvas {
+            background-color: #fff;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+        .btn-container {
+            margin-top: 15px;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            max-width: 340px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+        .btn {
+            padding: 12px 5px;
+            font-size: 18px;
+            font-weight: bold;
+            background-color: #fff;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            touch-action: manipulation;
+        }
+        .btn:hover {
+            background-color: #e3faff;
+            border-color: #22b8cf;
+        }
+        .message {
+            font-size: 18px;
+            font-weight: bold;
+            height: 50px;
+            margin-top: 10px;
+            white-space: pre-line;
+            line-height: 1.4;
+        }
+        .correct { color: #2b8a3e; }
+        .incorrect { color: #c92a2a; }
+        .restart-btn {
+            margin: 15px auto 0 auto;
+            padding: 10px 20px;
+            font-size: 16px;
+            background-color: #22b8cf;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>🎼 音読クイズ (加線特訓編)</h1>
+    <div class="status-container">
+        <span id="question-count">第 1 問 / 10問</span> | 
+        <span>スコア: <span id="score">0</span></span>
+    </div>
+
+    <div class="stage-box">
+        <canvas id="musicCanvas" width="320" height="260"></canvas>
+    </div>
+
+    <div class="message" id="message"></div>
+
+    <div class="btn-container" id="btn-container">
+        <button class="btn" onclick="checkAnswer('ド')">ド</button>
+        <button class="btn" onclick="checkAnswer('レ')">レ</button>
+        <button class="btn" onclick="checkAnswer('ミ')">ミ</button>
+        <button class="btn" onclick="checkAnswer('ファ')">ファ</button>
+        <button class="btn" onclick="checkAnswer('ソ')">ソ</button>
+        <button class="btn" onclick="checkAnswer('ラ')">ラ</button>
+        <button class="btn" onclick="checkAnswer('シ')">シ</button>
+    </div>
+
+    <button class="restart-btn" id="restart-btn" onclick="resetGame()">もう一度遊ぶ</button>
+
+    <script>
+        const canvas = document.getElementById('musicCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // 五線譜の中心（真ん中の第3線・シの線）のY座標
+        const staffCenterY = 130;  
+        const lineSpace = 16; // 線と線の間隔（1ステップは8px）
+
+        // 真ん中の「シ」の線を「0」とし、上に行くほどマイナス、下に行くほどプラス
+        const notesData = [
+            // === 下加線エリア（最大4本） ===
+            { name: 'ド', steps: 13, displayName: '低い低い ド' },
+            { name: 'レ', steps: 12, displayName: '低い低い レ' },
+            { name: 'ミ', steps: 11, displayName: '低い低い ミ' },
+            { name: 'ファ', steps: 10, displayName: '低い低い ファ' },
+            { name: 'ソ', steps: 9,  displayName: '低い ソ' },
+            { name: 'ラ', steps: 8,  displayName: '低い ラ' },
+            { name: 'シ', steps: 7,  displayName: '低い シ' },
+            { name: 'ド', steps: 6,  displayName: 'まんなかの ド' },
+            { name: 'レ', steps: 5,  displayName: 'レ' },
+            
+            // === 通常の五線譜エリア ===
+            { name: 'ミ', steps: 4,  displayName: 'ミ' },
+            { name: 'ファ', steps: 3,  displayName: 'ファ' },
+            { name: 'ソ', steps: 2,  displayName: 'ソ' },
+            { name: 'ラ', steps: 1,  displayName: 'ラ' },
+            { name: 'シ', steps: 0,  displayName: 'シ' },
+            { name: 'ド', steps: -1, displayName: '高い ド' },
+            { name: 'レ', steps: -2, displayName: '高い レ' },
+            { name: 'ミ', steps: -3, displayName: '高い ミ' },
+            { name: 'ファ', steps: -4, displayName: '高い ファ' },
+            { name: 'ソ', steps: -5, displayName: '高い ソ' },
+            
+            // === 上加線エリア（最大4本） ===
+            { name: 'ラ', steps: -6, displayName: '高い高い ラ' },
+            { name: 'シ', steps: -7, displayName: '高い高い シ' },
+            { name: 'ド', steps: -8, displayName: '高い高い ド' },
+            { name: 'レ', steps: -9, displayName: '高い高い レ' },
+            { name: 'ミ', steps: -10, displayName: '高い高い ミ' },
+            { name: 'ファ', steps: -11, displayName: '高い高い ファ' },
+            { name: 'ソ', steps: -12, displayName: '高い高い ソ' },
+            { name: 'ラ', steps: -13, displayName: '高い高い ラ' }
+        ];
+
+        let currentQuestion = 1;
+        let score = 0;
+        let currentNote = {};
+        const maxQuestions = 10;
+
+        function drawStage(noteData) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 1. 五線譜（5本の黒い線）を描画
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 1.5;
+            for (let i = -2; i <= 2; i++) {
+                let y = staffCenterY + (i * lineSpace);
+                ctx.beginPath();
+                ctx.moveTo(10, y);
+                ctx.lineTo(310, y);
+                ctx.stroke();
+            }
+
+            // 2. ト音記号を描画（定位置に固定）
+            ctx.fillStyle = '#000000';
+            ctx.font = '120px Regular';
+            ctx.textBaseline = 'alphabetic';
+            ctx.fillText('𝄞', 15, staffCenterY + 36);
+
+            // 3. 音符と加線の連動描画
+            if (noteData) {
+                const noteY = staffCenterY + (noteData.steps * (lineSpace / 2));
+                const noteX = 160; // 170から160に変更して「左右の真ん中」に配置
+
+                ctx.strokeStyle = '#000000';
+                ctx.lineWidth = 1.5;
+
+                // 上加線の自動計算描画
+                if (noteData.steps <= -6) {
+                    for (let s = -6; s >= noteData.steps; s -= 2) {
+                        const lineY = staffCenterY + (s * (lineSpace / 2));
+                        ctx.beginPath();
+                        ctx.moveTo(noteX - 16, lineY);
+                        ctx.lineTo(noteX + 16, lineY);
+                        ctx.stroke();
+                    }
+                }
+
+                // 下加線の自動計算描画
+                if (noteData.steps >= 6) {
+                    for (let s = 6; s <= noteData.steps; s += 2) {
+                        const lineY = staffCenterY + (s * (lineSpace / 2));
+                        ctx.beginPath();
+                        ctx.moveTo(noteX - 16, lineY);
+                        ctx.lineTo(noteX + 16, lineY);
+                        ctx.stroke();
+                    }
+                }
+
+                // 音符のたま（黒い楕円）
+                ctx.save();
+                ctx.translate(noteX, noteY);
+                ctx.rotate(-20 * Math.PI / 180);
+                ctx.beginPath();
+                ctx.ellipse(0, 0, 11, 8, 0, 0, 2 * Math.PI);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        function nextQuestion() {
+            if (currentQuestion > maxQuestions) {
+                endGame();
+                return;
+            }
+
+            document.getElementById('question-count').innerText = `第 ${currentQuestion} 問 / ${maxQuestions}問`;
+            document.getElementById('message').innerText = '';
+            
+            const randomIndex = Math.floor(Math.random() * notesData.length);
+            currentNote = notesData[randomIndex];
+
+            drawStage(currentNote);
+        }
+
+        function checkAnswer(selectedName) {
+            const messageEl = document.getElementById('message');
+            
+            if (selectedName === currentNote.name) {
+                messageEl.innerText = `⭕ 正解！\n（${currentNote.displayName}）`;
+                messageEl.className = 'message correct';
+                score++;
+                document.getElementById('score').innerText = score;
+            } else {
+                messageEl.innerText = `❌ まちがい！\n(正解は: ${currentNote.displayName})`;
+                messageEl.className = 'message incorrect';
+            }
+
+            toggleButtons(false);
+            currentQuestion++;
+            
+            setTimeout(() => {
+                toggleButtons(true);
+                nextQuestion();
+            }, 1500);
+        }
+
+        function toggleButtons(enable) {
+            const buttons = document.querySelectorAll('.btn');
+            buttons.forEach(btn => btn.disabled = !enable);
+        }
+
+        function endGame() {
+            document.getElementById('btn-container').style.display = 'none';
+            document.getElementById('restart-btn').style.display = 'block';
+            
+            const messageEl = document.getElementById('message');
+            messageEl.className = 'message';
+            messageEl.innerHTML = `ゲーム終了！🎉<br>あなたのスコアは ${maxQuestions}問中 ${score}問正解 でした！`;
+        }
+
+        function resetGame() {
+            currentQuestion = 1;
+            score = 0;
+            document.getElementById('score').innerText = score;
+            document.getElementById('btn-container').style.display = 'grid';
+            document.getElementById('restart-btn').style.display = 'none';
+            nextQuestion();
+        }
+
+        window.onload = function() {
+            nextQuestion();
+        };
+    </script>
+</body>
+</html>
